@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bot, Send, ShieldCheck, Trash2 } from 'lucide-react';
@@ -17,10 +17,10 @@ function generateStaticSafetyReply(prompt: string, report: ReportWithScan | null
     const tactics = report.detected_tactics.map((t) => t.tactic).join(', ') || 'none detected';
     return [
       `Report Context (${report.scans?.title || 'Selected Investigation'}):`,
-      `• Risk Verdict: ${report.risk_classification.toUpperCase()} (${report.risk_score}/100)`,
-      `• Detected Tactics: ${tactics}`,
-      `• Summary: ${report.summary}`,
-      `• Recommended Next Steps: ${report.recommended_actions.slice(0, 2).join(' ')}`,
+      `â€¢ Risk Verdict: ${report.risk_classification.toUpperCase()} (${report.risk_score}/100)`,
+      `â€¢ Detected Tactics: ${tactics}`,
+      `â€¢ Summary: ${report.summary}`,
+      `â€¢ Recommended Next Steps: ${report.recommended_actions.slice(0, 2).join(' ')}`,
       baseSafety,
     ].join('\n');
   }
@@ -40,7 +40,7 @@ function generateStaticSafetyReply(prompt: string, report: ReportWithScan | null
       'Fake Job Offer Red Flags:',
       '1. Legitimate employers never ask you to pay a registration, training, or equipment fee.',
       '2. Beware of offers sent via WhatsApp/Telegram promising high daily payouts for liking videos or rating apps.',
-      '3. Verify the recruiter’s email domain against the company’s official careers page.',
+      '3. Verify the recruiterâ€™s email domain against the companyâ€™s official careers page.',
       baseSafety,
     ].join('\n');
   }
@@ -131,6 +131,15 @@ export function AssistantPage() {
 
       if (!error && data?.ok && typeof data.text === 'string' && data.text.trim()) {
         return { reply: data.text.trim(), source: 'gemini', notice: null };
+      }
+
+      if (error) {
+        console.error('Gemini Assistant invocation error:', error);
+        return { reply: generateStaticSafetyReply(userText, reportCtx), source: 'static', notice: 'Gemini invocation error: ' + error.message };
+      }
+
+      if (data && data.ok !== true) {
+        return { reply: generateStaticSafetyReply(userText, reportCtx), source: 'static', notice: 'Gemini response error (' + (data.code || 'unknown') + '): ' + (data.message || 'No details returned.') };
       }
 
       if (data?.code === 'quota_exhausted' || data?.code === 'rate_limited') {
@@ -324,3 +333,4 @@ export function AssistantPage() {
     </div>
   );
 }
+
