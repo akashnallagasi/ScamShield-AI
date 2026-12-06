@@ -18,6 +18,13 @@ const userRateMap = new Map<string, number[]>();
 
 function isRateLimited(userId: string): boolean {
   const now = Date.now();
+  if (userRateMap.size > 1000) {
+    for (const [uid, list] of userRateMap.entries()) {
+      if (list.every((ts) => now - ts >= RATE_LIMIT_WINDOW_MS)) {
+        userRateMap.delete(uid);
+      }
+    }
+  }
   const timestamps = (userRateMap.get(userId) ?? []).filter(
     (ts) => now - ts < RATE_LIMIT_WINDOW_MS
   );
@@ -28,6 +35,10 @@ function isRateLimited(userId: string): boolean {
   timestamps.push(now);
   userRateMap.set(userId, timestamps);
   return false;
+}
+
+function sanitizeDelimiters(input: string): string {
+  return input.replace(/<\/?(untrusted_submission|untrusted_question|report_context)>/gi, '');
 }
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
@@ -86,7 +97,11 @@ Deno.serve(async (req: Request) => {
   // 3. Parse & validate payload (never trust user_id from body)
   let payload: Record<string, unknown>;
   try {
-    payload = await req.json();
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return jsonResponse({ ok: false, code: 'bad_request', message: 'JSON object body required.' }, 400);
+    }
+    payload = parsed as Record<string, unknown>;
   } catch {
     return jsonResponse({ ok: false, code: 'bad_request', message: 'Invalid JSON body.' }, 400);
   }
@@ -133,8 +148,8 @@ Deno.serve(async (req: Request) => {
 
     userPrompt = [
       `Scan mode: ${mode}`,
-      `Deterministic analysis: ${deterministicSummary}`,
-      `<untrusted_submission>\n${rawInput.slice(0, MAX_SCAN_INPUT_CHARS)}\n</untrusted_submission>`,
+      `Deterministic analysis: ${sanitizeDelimiters(deterministicSummary)}`,
+      `<untrusted_submission>\n${sanitizeDelimiters(rawInput.slice(0, MAX_SCAN_INPUT_CHARS))}\n</untrusted_submission>`,
     ].join('\n\n');
   } else {
     const userMessage = typeof payload.user_message === 'string' ? payload.user_message.trim() : '';
@@ -158,8 +173,10 @@ Deno.serve(async (req: Request) => {
     ].join('\n');
 
     userPrompt = [
-      reportContext ? `<report_context>\n${reportContext}\n</report_context>` : 'No report selected.',
-      `<untrusted_question>\n${userMessage.slice(0, MAX_MESSAGE_CHARS)}\n</untrusted_question>`,
+      reportContext
+        ? `<report_context>\n${sanitizeDelimiters(reportContext)}\n</report_context>`
+        : 'No report selected.',
+      `<untrusted_question>\n${sanitizeDelimiters(userMessage.slice(0, MAX_MESSAGE_CHARS))}\n</untrusted_question>`,
     ].join('\n\n');
   }
 
@@ -218,7 +235,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({
       ok: true,
       model,
-      text: text.trim(),
+      text: text.trim().slice(0, 3000),
     });
   } catch (err) {
     const isAbort = err instanceof Error && err.name === 'AbortError';
