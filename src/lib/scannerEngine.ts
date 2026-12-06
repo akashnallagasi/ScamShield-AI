@@ -504,66 +504,49 @@ export function runDeterministicAnalysis(mode: ScanMode, rawInput: string): Scan
 }
 
 /**
- * Enriches a deterministic scan result with an optional Gemini free-tier explanation.
- * Never fails the scan if Gemini is unconfigured or quota-exhausted.
+ * Enriches a deterministic scan result via the authenticated Supabase Edge Function
+ * (`scamshield-gemini`), keeping GEMINI_API_KEY strictly server-side.
+ * Never fails the scan if Gemini is unavailable, rate-limited, or times out.
  */
 export async function enrichWithGemini(
   mode: ScanMode,
   rawInput: string,
   deterministic: ScanAnalysisResult
-): Promise<{ ai_explanation: string | null; ai_status: 'ok' | 'unconfigured' | 'quota_exhausted' | 'error' }> {
-  const prompt = [
-    'You are ScamShield AI, a concise cybersecurity analyst.',
-    `Analyze this ${mode} submission. Deterministic score: ${deterministic.risk_score}/100 (${deterministic.risk_level}).`,
-    `Detected tactics: ${deterministic.detected_tactics.map((t) => t.tactic).join(', ') || 'None'}.`,
+): Promise<{
+  ai_explanation: string | null;
+  ai_status: 'ok' | 'unconfigured' | 'quota_exhausted' | 'error';
+}> {
+  const deterministicSummary = [
+    `Score: ${deterministic.risk_score}/100 (${deterministic.risk_level}).`,
+    `Tactics: ${deterministic.detected_tactics.map((t) => t.tactic).join(', ') || 'None'}.`,
     `Indicators: ${deterministic.suspicious_indicators.slice(0, 6).join('; ') || 'None'}.`,
-    'Provide a 3-4 sentence objective explanation of why this submission is risky or safe, clearly distinguishing confirmed structural facts from unverified possibilities. Never ask for OTPs, passwords, or PINs.',
-    `Submission:\n"""\n${rawInput.slice(0, 1500)}\n"""`,
-  ].join('\n');
+  ].join(' ');
 
-  // 1. Try Supabase Edge Function first if available
   try {
-    const { data, error } = await supabase.functions.invoke('analyze-scam', {
-      body: { mode, prompt },
+    const { data, error } = await supabase.functions.invoke('scamshield-gemini', {
+      body: {
+        action: 'scan_explanation',
+        mode,
+        raw_input: rawInput.slice(0, 1500),
+        deterministic_summary: deterministicSummary,
+      },
     });
-    if (!error && data?.explanation) {
-      return { ai_explanation: String(data.explanation), ai_status: 'ok' };
-    }
-  } catch {
-    // Edge function not deployed; fall through to optional client key
-  }
 
-  // 2. Fallback to VITE_GEMINI_API_KEY if configured
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-  if (!apiKey) {
-    return { ai_explanation: null, ai_status: 'unconfigured' };
-  }
-
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 280 },
-        }),
-      }
-    );
-
-    if (res.status === 429) {
-      return { ai_explanation: null, ai_status: 'quota_exhausted' };
-    }
-    if (!res.ok) {
+    if (error) {
       return { ai_explanation: null, ai_status: 'error' };
     }
 
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (text) {
-      return { ai_explanation: String(text).trim(), ai_status: 'ok' };
+    if (data?.ok && typeof data.text === 'string' && data.text.trim()) {
+      return { ai_explanation: data.text.trim(), ai_status: 'ok' };
     }
+
+    if (data?.code === 'quota_exhausted' || data?.code === 'rate_limited') {
+      return { ai_explanation: null, ai_status: 'quota_exhausted' };
+    }
+    if (data?.code === 'unconfigured') {
+      return { ai_explanation: null, ai_status: 'unconfigured' };
+    }
+
     return { ai_explanation: null, ai_status: 'error' };
   } catch {
     return { ai_explanation: null, ai_status: 'error' };

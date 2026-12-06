@@ -110,82 +110,52 @@ export function AssistantPage() {
     userText: string,
     reportCtx: ReportWithScan | null
   ): Promise<{ reply: string; source: 'gemini' | 'static'; notice: string | null }> => {
-    const contextBlock = reportCtx
-      ? `Active Investigation Report Context:\nTitle: ${reportCtx.scans?.title}\nRisk: ${reportCtx.risk_classification} (${reportCtx.risk_score}/100)\nSummary: ${reportCtx.summary}\nTactics: ${reportCtx.detected_tactics.map((t) => t.tactic).join(', ')}\nIndicators: ${reportCtx.suspicious_indicators.join('; ')}`
-      : 'No specific report selected.';
+    const reportContext = reportCtx
+      ? [
+          `Title: ${reportCtx.scans?.title || 'Investigation Report'}`,
+          `Risk: ${reportCtx.risk_classification} (${reportCtx.risk_score}/100)`,
+          `Summary: ${reportCtx.summary}`,
+          `Tactics: ${reportCtx.detected_tactics.map((t) => t.tactic).join(', ') || 'None'}`,
+          `Indicators: ${reportCtx.suspicious_indicators.slice(0, 6).join('; ') || 'None'}`,
+        ].join('\n')
+      : '';
 
-    const systemPrompt = [
-      'You are ScamShield Security Assistant.',
-      'Help the user understand suspicious messages, URLs, investigation reports, Scam DNA findings, UPI fraud safety, phishing, and fake job offers.',
-      'CRITICAL SAFETY RULE: NEVER ask the user for OTPs, passwords, UPI PINs, CVVs, or banking credentials.',
-      'Keep responses concise, structured, and practical.',
-      contextBlock,
-    ].join('\n\n');
-
-    // 1. Try Supabase Edge Function
     try {
-      const { data, error } = await supabase.functions.invoke('security-assistant', {
-        body: { systemPrompt, userMessage: userText },
+      const { data, error } = await supabase.functions.invoke('scamshield-gemini', {
+        body: {
+          action: 'assistant_chat',
+          user_message: userText.slice(0, 1000),
+          report_context: reportContext,
+        },
       });
-      if (!error && data?.reply) {
-        return { reply: String(data.reply), source: 'gemini', notice: null };
+
+      if (!error && data?.ok && typeof data.text === 'string' && data.text.trim()) {
+        return { reply: data.text.trim(), source: 'gemini', notice: null };
       }
-    } catch {
-      // Fall through to client key if configured
-    }
 
-    // 2. Try VITE_GEMINI_API_KEY
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-    if (!apiKey) {
-      return {
-        reply: generateStaticSafetyReply(userText, reportCtx),
-        source: 'static',
-        notice: 'Gemini API key is not configured. Using built-in static safety guidance.',
-      };
-    }
-
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${systemPrompt}\n\nUser Question: ${userText}` }] }],
-            generationConfig: { temperature: 0.3, maxOutputTokens: 350 },
-          }),
-        }
-      );
-
-      if (res.status === 429) {
+      if (data?.code === 'quota_exhausted' || data?.code === 'rate_limited') {
         return {
           reply: generateStaticSafetyReply(userText, reportCtx),
           source: 'static',
-          notice: 'Gemini free-tier quota exhausted. Switched to static safety guidance.',
+          notice: 'Gemini free-tier quota or rate limit reached. Showing built-in static safety guidance.',
         };
       }
 
-      if (!res.ok) {
+      if (data?.code === 'unconfigured') {
         return {
           reply: generateStaticSafetyReply(userText, reportCtx),
           source: 'static',
-          notice: 'Gemini service temporarily unavailable. Showing static safety guidance.',
+          notice: 'GEMINI_API_KEY secret is not configured on Supabase. Showing static safety guidance.',
         };
       }
-
-      const json = await res.json();
-      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (text) {
-        return { reply: String(text).trim(), source: 'gemini', notice: null };
-      }
     } catch {
-      // Fall through to static
+      // Fall through to static guidance
     }
 
     return {
       reply: generateStaticSafetyReply(userText, reportCtx),
       source: 'static',
-      notice: 'Unable to reach Gemini API. Showing static safety guidance.',
+      notice: 'Gemini Edge Function is unavailable right now. Showing static safety guidance.',
     };
   };
 

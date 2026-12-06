@@ -79,6 +79,26 @@ docker compose down
 
 ---
 
+## Gemini AI Integration (Supabase Edge Function)
+
+ScamShield AI routes all Gemini requests through the authenticated Supabase Edge Function `supabase/functions/scamshield-gemini/index.ts` so your API key is never exposed in the browser, `.env`, GitHub, or Docker images.
+
+1. Set the secret in your Supabase project (if not already set):
+   ```bash
+   supabase secrets set GEMINI_API_KEY=<your-google-ai-studio-key>
+   ```
+   Optional server-side model override (defaults to `gemini-3.8-flash`):
+   ```bash
+   supabase secrets set GEMINI_MODEL=gemini-3.8-flash
+   ```
+2. Deploy the Edge Function:
+   ```bash
+   supabase functions deploy scamshield-gemini
+   ```
+3. **Resilience & Fallback**: If the Edge Function is unreachable, unconfigured, rate-limited, or Gemini free-tier quota is exhausted (`429`), the deterministic scanner and static Security Assistant guidance continue working automatically.
+
+---
+
 ## Free-Tier Limitations & Quotas (₹0 Budget)
 
 - **Supabase Free Tier**: 500 MB PostgreSQL database, 1 GB storage, 50,000 monthly active users, 2 GB bandwidth/month, pauses after 7 days of inactivity. No credit card required.
