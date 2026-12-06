@@ -1,0 +1,119 @@
+@import "tailwindcss";
+@import "driver.js/dist/driver.css";
+
+@theme {
+  --color-primary: #B4C5FF;
+  --color-on-primary: #002A78;
+  --color-primary-container: #2563EB;
+  --color-on-primary-container: #EEEFFF;
+  --color-secondary: #B4C5FF;
+  --color-on-secondary: #182D63;
+  --color-secondary-container: #33467E;
+  --color-on-secondary-container: #A4B6F5;
+  --color-tertiary: #FFB596;
+  --color-on-tertiary: #581E00;
+  --color-tertiary-container: #BC4800;
+  --color-on-tertiary-container: #FFEDE6;
+  --color-error: #FFB4AB;
+  --color-on-error: #690005;
+  --color-error-container: #93000B;
+  --color-on-error-container: #FFDAD6;
+  --color-background: #0C1322;
+  --color-on-background: #DCE2F7;
+  --color-surface: #0C1322;
+  --color-surface-dim: #0C1322;
+  --color-surface-bright: #323949;
+  --color-surface-container-lowest: #070E1D;
+  --color-surface-container-low: #141B2B;
+  --color-surface-container: #191F2F;
+  --color-surface-container-high: #232A3A;
+  --color-surface-container-highest: #2E3545;
+  --color-on-surface: #DCE2F7;
+  --color-surface-variant: #434655;
+  --color-on-surface-variant: #C3C6D7;
+  --color-outline: #8D90A0;
+  --color-outline-variant: #434655;
+  --color-success: #62DF7D;
+  --color-on-success: #003914;
+  --color-success-container: #005320;
+  --color-on-success-container: #7FFC97;
+  --color-warning: #FFB77D;
+  --color-on-warning: #4D2600;
+  --color-warning-container: #6E3900;
+  --color-on-warning-container: #FFDCC3;
+
+  --font-display: "Archivo", sans-serif;
+  --font-headline: "Archivo", sans-serif;
+  --font-title: "Archivo", sans-serif;
+  --font-body: "PT Sans", sans-serif;
+  --font-label: "PT Sans", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+@layer base {
+  body {
+    background-color: #0C1322;
+    color: #DCE2F7;
+    font-family: "PT Sans", sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Archivo", sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: "Source Code Pro", monospace;
+  }
+}
+
+/* Driver.js dark cybersecurity theme overrides */
+.driver-popover {
+  background-color: #141B2B !important;
+  color: #DCE2F7 !important;
+  border: 1px solid #434655 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.driver-popover-title {
+  font-family: "Archivo", sans-serif !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  color: #DCE2F7 !important;
+}
+
+.driver-popover-description {
+  font-family: "PT Sans", sans-serif !important;
+  font-size: 13px !important;
+  color: #C3C6D7 !important;
+  line-height: 1.5 !important;
+}
+
+.driver-popover-progress-text {
+  color: #8D90A0 !important;
+  font-size: 12px !important;
+}
+
+.driver-popover-next-btn {
+  background-color: #2563EB !important;
+  color: #EEEFFF !important;
+  border: none !important;
+  border-radius: 6px !important;
+  text-shadow: none !important;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.driver-popover-prev-btn,
+.driver-popover-close-btn {
+  background-color: #232A3A !important;
+  color: #C3C6D7 !important;
+  border: 1px solid #434655 !important;
+  border-radius: 6px !important;
+  text-shadow: none !important;
+}
