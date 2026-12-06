@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+﻿import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -9,7 +9,7 @@ const corsHeaders = {
 const MAX_SCAN_INPUT_CHARS = 1500;
 const MAX_MESSAGE_CHARS = 1000;
 const MAX_CONTEXT_CHARS = 1500;
-const GEMINI_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 30_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 
@@ -180,7 +180,7 @@ Deno.serve(async (req: Request) => {
     ].join('\n\n');
   }
 
-  // 4. Call Google's official Gemini REST API with timeout
+  // 4. Call Gemini with retries for temporary server errors
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
@@ -189,22 +189,43 @@ Deno.serve(async (req: Request) => {
       model
     )}:generateContent`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: action === 'scan_explanation' ? 280 : 380,
+    let res: Response | null = null;
+    let attemptsMade = 0;
+    const retryableStatuses = [500, 502, 503, 504];
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      attemptsMade++;
+
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-      signal: controller.signal,
-    });
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: action === 'scan_explanation' ? 280 : 380,
+          },
+        }),
+        signal: controller.signal,
+      });
+
+      if (res.ok || !retryableStatuses.includes(res.status) || attempt === 2) {
+        break;
+      }
+
+      await res.body?.cancel();
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, 600 * (attempt + 1))
+      );
+    }
+
+    if (!res) {
+      throw new Error('Gemini did not return a response.');
+    }
 
     if (res.status === 429) {
       return jsonResponse({
@@ -218,12 +239,13 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({
         ok: false,
         code: 'upstream_error',
-        message: `Gemini API returned status ${res.status}.`,
+        message: `Gemini API returned status ${res.status} after ${attemptsMade} attempt(s).`,
       });
     }
 
     const data = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
     if (!text || typeof text !== 'string') {
       return jsonResponse({
         ok: false,
@@ -248,3 +270,5 @@ Deno.serve(async (req: Request) => {
     clearTimeout(timer);
   }
 });
+
+
